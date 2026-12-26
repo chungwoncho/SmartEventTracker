@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>좌석 위치 확인하기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root { --purple: #B196DE; --red: #D5392B; --field: #EFF1F4; --ink: #222; --grey: #666B75; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: #F9FAFC; color: var(--ink); font: 14px/1.45 'Noto Sans KR', sans-serif; word-break: keep-all; }
+button { font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+.app { min-height: 100%; display: flex; flex-direction: column; }
+header { position: relative; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; border-bottom: 3px solid var(--purple); }
+header h1 { margin: 0; font-size: 16px; }
+header button { position: absolute; left: 6px; width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; }
+.view { position: relative; flex: 1 1 460px; min-height: 400px; background: #14131A; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#message { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: #fff; pointer-events: none; }
+.modes, .zoom { position: absolute; top: 14px; display: flex; }
+.modes { left: 14px; padding: 3px; border-radius: 25px; background: #fff; }
+.modes button { height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; }
+[aria-pressed=true] { background: var(--purple) !important; }
+.zoom { right: 14px; gap: 6px; }
+.zoom button { width: 44px; height: 44px; border: 0; border-radius: 22px; background: #fff; font-size: 20px; }
+.panel { flex: none; background: #fff; padding: 16px 18px 20px; display: grid; gap: 14px; }
+.show { margin: 0; font-size: 13px; color: #4A4E57; }
+.show b { font-size: 16px; color: var(--ink); }
+.title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.title h2 { margin: 0; font-size: 16px; }
+.title strong { color: var(--red); }
+.steppers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.steppers p { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: #4A4E57; }
+.stepper { display: flex; align-items: center; justify-content: space-between; border-radius: 5px; background: var(--field); }
+.stepper button { width: 36px; height: 44px; border: 0; background: none; font-size: 20px; }
+.stepper output { font-size: 16px; font-weight: 700; }
+.toggles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.toggles button { min-height: 44px; padding: 0; border: 1.5px solid var(--purple); border-radius: 5px; background: #fff; }
+small { font-size: 12px; color: var(--grey); }
+small a { color: inherit; }
+[hidden] { display: none !important; }
+.embed header { display: none; }
+.pin { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+.pin b { position: absolute; transform: translateX(-50%); white-space: nowrap; padding: 3px 10px; border-radius: 13px; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.pin i { position: absolute; border-radius: 50%; }
+#pinHere i { width: 20px; height: 20px; margin: -10px; background: #8A4FE0; border: 3px solid #fff; }
+#pinHere i.halo { width: 44px; height: 44px; margin: -22px; border: 0; background: var(--purple); animation: pulse 1.8s ease-out infinite; }
+#pinHere b { top: 15px; background: #8A4FE0; color: #fff; }
+#pinSeat i { width: 14px; height: 14px; margin: -7px; background: var(--red); border: 3px solid #fff; }
+#pinSeat b { bottom: 12px; background: #fff; color: var(--red); }
+@keyframes pulse { from { transform: scale(.5); opacity: .7; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #pinHere i.halo { animation: none; opacity: .35; } }
+.legend { position: absolute; left: 14px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 7px 12px; border-radius: 8px; background: #fff; font-size: 13px; max-width: calc(100% - 28px); pointer-events: none; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+#hint { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 8px 14px; border-radius: 8px; background: #8A4FE0; color: #fff; font-weight: 700; text-align: center; pointer-events: none; }
+#route { display: grid; gap: 12px; }
+.total { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.total strong { font-size: 28px; line-height: 1.2; color: var(--red); }
+.ends { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.ends dt { color: var(--grey); } .ends dd { margin: 0; font-weight: 700; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair button { min-height: 44px; padding: 0; border: 1.5px solid var(--purple); border-radius: 5px; background: #fff; }
+#steps { margin: 0; padding: 4px 14px; list-style: none; border-radius: 5px; background: var(--field); }
+#steps li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
+#steps li + li { border-top: 1px solid #DDE0E6; }
+#steps span:last-child { flex: none; color: #4A4E57; }
+@media (min-width: 900px) {
+  .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  .panel { align-content: start; padding: 28px 24px; }
+  .view { position: sticky; top: 0; align-self: start; height: calc(100vh - 72px); }
+  .embed .view { height: 100vh; }
+}
+@media (max-width: 899px) { .body { flex: 1; display: flex; flex-direction: column; } }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="app">
+<header>
+  <button type="button" aria-label="뒤로" onclick="location.replace('../index.html#/entry')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button>
+  <h1>좌석 위치 확인하기</h1>
+</header>
+<div class="body">
+  <div class="view" id="view">
+    <canvas id="canvas" role="img" aria-label="KSPO DOME 3D 모형"></canvas>
+    <p id="message">3D 공연장을 만드는 중이에요</p>
+    <div class="modes" role="group" aria-label="보기 방식">
+      <button type="button" id="whole">길찾기</button><button type="button" id="mine">이 자리 시야</button>
+    </div>
+    <div class="pin" id="pinSeat"><i></i><b>내 좌석</b></div>
+    <div class="pin" id="pinHere"><i class="halo"></i><i></i><b>현재 위치</b></div>
+    <p id="hint" role="status" hidden>지도에서 지금 있는 곳을 눌러주세요</p>
+    <div class="legend" id="legend"><b>혼잡도</b><span><i style="background:#2FAF84"></i>여유</span><span><i style="background:#F4B52E"></i>보통</span><span><i style="background:#F0562B"></i>혼잡</span></div>
+    <div class="zoom"><button type="button" id="out" aria-label="축소">−</button><button type="button" id="in" aria-label="확대">+</button></div>
+  </div>
+  <div class="panel">
+    <p class="show"><b>2026 성시경 연말 콘서트 〈성시경〉</b><br>2026.12.31 – 2027.1.3 · KSPO DOME</p>
+    <section id="route" aria-label="내 좌석까지 가는 길">
+      <p class="total" aria-live="polite"><span>내 좌석까지 최단거리</span><strong id="walk"></strong><span id="time"></span></p>
+      <dl class="ends"><dt>현재 위치</dt><dd id="from"></dd><dt>내 좌석</dt><dd id="to"></dd><dt>혼잡도</dt><dd id="busy"></dd></dl>
+      <div class="pair"><button type="button" id="move">현재 위치 바꾸기</button><button type="button" id="heat">혼잡도 표시</button></div>
+      <ol id="steps"></ol>
+      <small id="source"></small>
+    </section>
+    <div class="title"><h2 id="place" aria-live="polite"></h2><span>무대까지 약 <strong id="far"></strong></span></div>
+    <div class="steppers">
+      <div><p>구역</p><div class="stepper"><button type="button" data-step="sec,-1" aria-label="이전 구역">−</button><output id="sec"></output><button type="button" data-step="sec,1" aria-label="다음 구역">+</button></div></div>
+      <div><p>열</p><div class="stepper"><button type="button" data-step="row,-1" aria-label="앞 열">−</button><output id="row"></output><button type="button" data-step="row,1" aria-label="뒤 열">+</button></div></div>
+      <div><p>번호</p><div class="stepper"><button type="button" data-step="num,-1" aria-label="이전 번호">−</button><output id="num"></output><button type="button" data-step="num,1" aria-label="다음 번호">+</button></div></div>
+    </div>
+    <div class="toggles" id="toggles">
+      <button type="button" id="stand">일어서기</button><button type="button" id="crowd">관객</button><button type="button" id="show">공연 조명</button>
+    </div>
+    <small>좌석·무대·통로는 근사치라 실제와 다를 수 있어요. 무대 배치 참고: <a href="https://twconcertview.com/ko/3d/kspo-dome-seoul?show=sungsikyung" target="_blank" rel="noopener">TW Concert View</a> · 공연장 형태 참고: <a href="https://sketchfab.com/3d-models/kcisa-513365709b764e448172f948148cc7e3" target="_blank" rel="noopener">KCISA 올림픽 체조경기장</a>, CC BY 4.0</small>
+  </div>
+</div>
+</div>
+<script>
+// Runs even if the 3D library cannot load.
+setTimeout(() => { if (!window.sceneReady) document.getElementById('message').textContent = '3D를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'; }, 15000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ---------- Hall data (approximate) ----------
+   Metres. Origin = centre of the arena floor, +X = stage end, +Y = up.
+   Angles are degrees from the stage end; sections in a block are numbered in order.
+   Replace this table with measured rows when an accurate source is available. */
+const BLOCKS = [
+  { first: 1, floor: 1, rows: 22, r: [24, 43], y: [0.2, 4.6], angles: [73, 86, 100, 113] },
+  { first: 5, floor: 1, rows: 21, r: [24, 42], y: [0.2, 4.4], angles: [137, 151, 166, 180, 194, 209, 223], console: 8 },
+  { first: 12, floor: 1, rows: 22, r: [24, 43], y: [0.2, 4.6], angles: [247, 260, 274, 287] },
+  { first: 23, floor: 2, rows: 14, r: [46, 57], y: [5.1, 10.1], angles: [59, 73, 85] },
+  { first: 26, floor: 2, rows: 15, r: [46, 59], y: [5.1, 10.6], angles: [97, 107, 119] },
+  { first: 29, floor: 2, rows: 17, r: [46, 61], y: [5.1, 11.7], angles: [130, 142, 153, 164] },
+  { first: 33, floor: 2, rows: 14, r: [46, 58], y: [5.1, 10.1], angles: [175, 187] },
+  { first: 35, floor: 2, rows: 17, r: [46, 61], y: [5.1, 11.7], angles: [197, 209, 220, 231] },
+  { first: 39, floor: 2, rows: 15, r: [46, 59], y: [5.1, 10.6], angles: [242, 253, 264] },
+  { first: 42, floor: 2, rows: 14, r: [46, 58], y: [5.1, 10.1], angles: [276, 287, 301] },
+  { first: 45, floor: 2, rows: 11, r: [46, 57], y: [5.3, 10.3], angles: [318, 332, 343, 353, 6, 17, 29, 43], closed: true }
+];
+// Sung Si Kyung, 2026-12-31 to 2027-01-03: end stage plus a wide thrust reaching the middle of the floor.
+const STAGE = { x: 24.8, back: 31, half: 13.5, height: 1.5, tip: -0.7, thrust: 5 };
+const SINGER = { x: 11.5, z: 0 };
+// The sound desk replaces the front of section 8; only its back rows are sold.
+const CONSOLE = { firstRow: 14, clearRows: 7 };
+// Floor blocks: x range, z range, and the way the chairs face. Side blocks face the thrust, not the main stage.
+const FLOOR = [
+  { id: 'A', x: [10.6, 21.1], z: [6.4, 22], face: '-z' }, { id: 'B', x: [-0.7, 9.7], z: [6.4, 22], face: '-z' },
+  { id: 'C', x: [-20.5, -1.9], z: [6.4, 22], face: '+x' }, { id: 'D', x: [-21.4, -2.8], z: [-5.7, 5.7], face: '+x' }, { id: 'E', x: [-20.5, -1.9], z: [-22, -6.4], face: '+x' },
+  { id: 'F', x: [-0.7, 9.7], z: [-22, -6.4], face: '+z' }, { id: 'G', x: [10.6, 21.1], z: [-22, -6.4], face: '+z' }
+];
+const FLOOR_ROW = 0.84, FLOOR_PITCH = 0.5;
+const onFloor = (x, z) => Math.hypot(x, z) < 21.7 || (x > 6 && Math.abs(z) < 18.6 - (x - 10.6) * 0.49);
+const EYE = { sit: 1.2, stand: 1.6, forward: 0.25 };
+const SEAT_PITCH = 0.53, WALL_R = 64;
+
+if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
+const RAD = Math.PI / 180, $ = (id) => document.getElementById(id);
+const gap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+const at = (r, y, a) => new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a));
+const stands = BLOCKS.flatMap((b) => b.angles.map((deg, i) => ({ ...b, id: b.first + i, deg, a: deg * RAD })));
+stands.forEach((s) => { s.half = (Math.min(...stands.filter((o) => o !== s && o.floor === s.floor).map((o) => gap(o.deg, s.deg))) / 2 - 0.55) * RAD; });
+const rowAt = (s, row) => { const t = (row - 1) / (s.rows - 1); return { r: s.r[0] + (s.r[1] - s.r[0]) * t, y: s.y[0] + (s.y[1] - s.y[0]) * t }; };
+// Every section holds grid[row][number] = { p: position, yaw: direction faced }.
+// Number 1 is on the visitor's left when facing the stage (an assumption).
+stands.forEach((s) => {
+  s.firstRow = s.id === s.console ? CONSOLE.firstRow : 1;
+  s.grid = Array.from({ length: s.rows }, (_, i) => {
+    const { r, y } = rowAt(s, i + 1), n = Math.floor(2 * s.half * r / SEAT_PITCH);
+    return Array.from({ length: n }, (_, k) => { const p = at(r, y, s.a + s.half - (k + 0.5) * 2 * s.half / n); return { p, yaw: Math.atan2(-p.x, -p.z) }; });
+  });
+});
+const floors = FLOOR.map((b) => {
+  const ahead = b.face === '+x', grid = [], yaw = ahead ? Math.PI / 2 : b.face === '+z' ? 0 : Math.PI;
+  const depth = ahead ? b.x[1] - b.x[0] : b.z[1] - b.z[0], width = ahead ? b.z : b.x;
+  for (let d = 0.4; d < depth; d += FLOOR_ROW) {
+    const line = [];
+    for (let w = width[0] + 0.3; w < width[1] - 0.2; w += FLOOR_PITCH) { const x = ahead ? b.x[1] - d : w, z = ahead ? w : b.face === '+z' ? b.z[1] - d : b.z[0] + d; if (onFloor(x, z)) line.push({ p: new THREE.Vector3(x, 0, z), yaw }); }
+    if (b.face === '+z') line.reverse();
+    if (line.length > 2) grid.push(line);
+  }
+  return { id: b.id, floor: 0, rows: grid.length, firstRow: 1, grid };
+});
+const sections = [...floors, ...stands], open = sections.filter((s) => !s.closed);
+const seatsIn = (s, row) => s.grid[row - 1].length, spotAt = (s, row, num) => s.grid[row - 1][num - 1];
+const toStage = (p) => Math.min(...[[STAGE.x, STAGE.back, STAGE.half], [STAGE.tip, STAGE.x, STAGE.thrust]].map(([x0, x1, h]) => Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(Math.abs(p.z) - h, 0), p.y - STAGE.height)));
+
+/* ---------- State ---------- */
+const link = new URLSearchParams(location.search).get('seat') || '';
+const wanted = (/^(\d{1,2}|[A-G])-\d{1,2}-\d{1,2}$/i.test(link) ? link.toUpperCase() : '33-7-5').split('-');
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const state = { sec: open.find((s) => String(s.id) === wanted[0]) || open.find((s) => s.id === 33), row: +wanted[1], num: +wanted[2], seated: false, stand: false, crowd: true, show: false, heat: true };
+const fit = () => { state.row = clamp(state.row, state.sec.firstRow, state.sec.rows); state.num = clamp(state.num, 1, seatsIn(state.sec, state.row)); };
+fit();
+
+/* ---------- Renderer ---------- */
+const canvas = $('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, 0.1, 900);
+scene.background = new THREE.Color('#14131A');
+const inside = new THREE.Group(); inside.visible = false; scene.add(inside); // roof and wall: only seen from a seat
+
+/* ---------- Geometry helpers ---------- */
+const quads = []; // flat list of triangles for the surface being built
+const quad = (a, b, c, d) => [a, b, c, a, c, d].forEach((p) => quads.push(p.x, p.y, p.z));
+const surface = (material, parent = scene) => {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(quads.splice(0), 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, material); parent.add(m); return m;
+};
+const matte = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide, ...extra });
+const ring = (r0, y0, r1, y1, from = 0, to = 2 * Math.PI, n = 120) => { for (let i = 0; i < n; i++) { const a = from + (to - from) * i / n, b = from + (to - from) * (i + 1) / n; quad(at(r0, y0, a), at(r1, y1, a), at(r1, y1, b), at(r0, y0, b)); } };
+const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+const beams = []; // [from, to, thickness]
+const beamMesh = (color, parent) => {
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), matte(color, { emissive: color, emissiveIntensity: 0.12 }), beams.length), o = new THREE.Object3D();
+  beams.splice(0).forEach(([a, b, t], i) => { o.position.copy(a).add(b).multiplyScalar(0.5); o.scale.set(t, t, a.distanceTo(b)); o.lookAt(b); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+  m.frustumCulled = false; parent.add(m); return m;
+};
+
+/* ---------- Stands, stairs, walls ---------- */
+ring(0, -0.02, WALL_R, -0.02); surface(matte('#8D8A93'));
+stands.forEach((s) => {
+  const dr = (s.r[1] - s.r[0]) / (s.rows - 1), dy = (s.y[1] - s.y[0]) / (s.rows - 1), a0 = s.a - s.half, a1 = s.a + s.half;
+  for (let i = 1; i <= s.rows; i++) {
+    const { r, y } = rowAt(s, i), front = r - dr * 0.6, drop = i > 1 ? dy : s.floor === 1 ? y : 2.4;
+    for (let k = 0; k < 4; k++) { const a = a0 + (a1 - a0) * k / 4, b = a0 + (a1 - a0) * (k + 1) / 4; quad(at(front, y, a), at(front + dr, y, a), at(front + dr, y, b), at(front, y, b)); quad(at(front, y - drop, a), at(front, y, a), at(front, y, b), at(front, y - drop, b)); }
+    const base = s.floor === 1 ? 0 : y - 1; [a0, a1].forEach((a) => quad(at(front, base, a), at(front, y, a), at(front + dr, y, a), at(front + dr, base, a)));
+  }
+});
+surface(matte('#B9B4B0'));
+stands.forEach((s) => { // stairs between neighbouring sections
+  const o = stands.find((q) => q.floor === s.floor && q.id === s.id + 1); if (!o) return;
+  const a = s.a + s.half, b = a + ((o.deg - s.deg + 360) % 360) * RAD - s.half - o.half; if (b - a > 0.12) return;
+  const n = s.rows * 2, dr = (s.r[1] - s.r[0]) / n, dy = (s.y[1] - s.y[0]) / n;
+  for (let i = 0; i < n; i++) { const r = s.r[0] + dr * (i - 1), y = s.y[0] + dy * i; quad(at(r, y, a), at(r + dr, y, a), at(r + dr, y, b), at(r, y, b)); quad(at(r, y - dy, a), at(r, y, a), at(r, y, b), at(r, y - dy, b)); }
+});
+surface(matte('#D8D1C6'));
+const E0 = 50 * RAD, E1 = 310 * RAD; // everything except the stage end
+ring(43, 4.55, 45.3, 4.55, E0, E1); surface(matte('#A5A1A0'));
+ring(45.2, 0, 45.2, 5.15); surface(matte('#C9C6C4'));
+ring(45.2, 5.15, 45.2, 5.85, E0, E1); surface(matte('#CFE0EA', { transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false }));
+for (let i = 0; i < 130; i++) { const a = E0 + (E1 - E0) * i / 130, b = E0 + (E1 - E0) * (i + 1) / 130; beams.push([at(45.2, 5.88, a), at(45.2, 5.88, b), 0.05]); if (i % 3 === 0) beams.push([at(45.2, 5.1, a), at(45.2, 5.88, a), 0.04]); }
+beamMesh('#C6C9CF', scene);
+
+/* ---------- Roof and outer wall ---------- */
+const dome = (r) => 30 - 12 * (r / WALL_R) ** 2;
+ring(WALL_R, 0, WALL_R, 13, 0, 2 * Math.PI, 96); ring(WALL_R, 14, WALL_R, 20, 0, 2 * Math.PI, 96); surface(matte('#CFCFD2'), inside);
+ring(WALL_R - 0.5, 13, WALL_R - 0.5, 14, 0, 2 * Math.PI, 96); surface(matte('#77777D'), inside);
+[20, 30, 40, 50, WALL_R].forEach((r, i, all) => { if (i) ring(all[i - 1], dome(all[i - 1]) + 2, r, dome(r) + 2, 0, 2 * Math.PI, 72); }); surface(matte('#8E9391'), inside);
+ring(0, dome(0) + 2, 20, dome(20) + 2, 0, 2 * Math.PI, 64); const skylight = surface(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), inside);
+const STEPS = [20, 29, 38, 47, 56, WALL_R], N = 44;
+for (let i = 0; i < N; i++) {
+  const a = i * 2 * Math.PI / N, b = a + 2 * Math.PI / N, c = (a + b) / 2;
+  beams.push([at(20, dome(20), a), at(20, dome(20), b), 0.5]);
+  STEPS.slice(1).forEach((r, k) => { const q = STEPS[k]; beams.push([at(q, dome(q), a), at(r, dome(r), a), i % 2 ? 0.16 : 0.32], [at(r, dome(r), a), at(r, dome(r), b), 0.18], [at(q, dome(q), a), at(r, dome(r) + 1.4, c), 0.12], [at(q, dome(q), b), at(r, dome(r) + 1.4, c), 0.12]); });
+}
+for (let g = -18; g <= 18; g += 3) { const h = Math.sqrt(400 - g * g), y = dome(10); beams.push([new THREE.Vector3(g, y, -h), new THREE.Vector3(g, y, h), 0.22], [new THREE.Vector3(-h, y, g), new THREE.Vector3(h, y, g), 0.22]); }
+beamMesh('#DCE0DD', inside);
+
+/* ---------- Seats ---------- */
+const CHAIR = mergeGeometries([box(0.45, 0.06, 0.4, 0, 0.42, 0.08), new THREE.BoxGeometry(0.45, 0.46, 0.05).rotateX(-0.16).translate(0, 0.68, -0.15), box(0.07, 0.4, 0.07, 0, 0.2, 0)]);
+const GOLD = new THREE.Color('#E0AC2B'), TEAL = new THREE.Color('#14808A'), FOLDING = new THREE.Color('#3E414B');
+let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const PICKED = new THREE.Color('#8A4FE0'), spots = [];
+sections.forEach((s) => {
+  s.start = spots.length;
+  s.grid.forEach((line, i) => { if (s.id === s.console && i < CONSOLE.clearRows) return; line.forEach((q, k) => spots.push({ s, row: i + 1, num: k + 1, ...q, color: !s.floor ? FOLDING : s.floor === 1 || i < 6 || random() < 0.14 ? GOLD : TEAL })); });
+  s.end = spots.length;
+});
+const holder = new THREE.Object3D(), place = (mesh, i, t, scale = 1) => { holder.position.copy(t.p); holder.rotation.set(0, t.yaw, 0); holder.scale.setScalar(scale); holder.updateMatrix(); mesh.setMatrixAt(i, holder.matrix); };
+const chairs = new THREE.InstancedMesh(CHAIR, matte('#ffffff', { roughness: 0.55 }), spots.length);
+spots.forEach((t, i) => { place(chairs, i, t); chairs.setColorAt(i, t.color); });
+chairs.computeBoundingSphere(); scene.add(chairs);
+const paint = (s, color) => { for (let i = s.start; i < s.end; i++) chairs.setColorAt(i, color || spots[i].color); chairs.instanceColor.needsUpdate = true; };
+
+/* ---------- Crowd ---------- */
+const tint = (g, c) => { const col = new THREE.Color(c), n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => col.toArray()).flat(), 3)); return g; };
+const PERSON = mergeGeometries([tint(new THREE.CylinderGeometry(0.15, 0.19, 0.56, 7, 1).translate(0, 0.74, 0), '#ffffff'), tint(new THREE.SphereGeometry(0.115, 8, 6).translate(0, 1.16, 0), '#3A2D28'), tint(box(0.32, 0.14, 0.42, 0, 0.5, 0.24), '#30333C')]);
+const audience = spots.map((t, i) => ({ t, i })).filter(({ t }) => !t.s.closed && t.row >= t.s.firstRow && random() < 0.86);
+const people = new THREE.InstancedMesh(PERSON, matte('#ffffff', { vertexColors: true }), audience.length);
+const CLOTHES = ['#23252C', '#3B3F4A', '#5B5F6B', '#8C8F99', '#D9D9DE', '#6A5A8C', '#7C4A4A', '#3E5672'].map((c) => new THREE.Color(c));
+audience.forEach((v, k) => { v.scale = 0.94 + random() * 0.12; people.setColorAt(k, CLOTHES[Math.floor(random() * CLOTHES.length)]); place(people, k, v.t, v.scale); });
+people.computeBoundingSphere(); scene.add(people);
+let emptied = null; // keep the visitor's own seat clear
+const clearOwnSeat = () => {
+  const set = (k, on) => { const v = audience[k]; place(people, k, v.t, on ? v.scale : 0); };
+  if (emptied !== null) set(emptied, true);
+  const k = audience.findIndex(({ t }) => t.s === state.sec && t.row === state.row && t.num === state.num); emptied = k < 0 ? null : k;
+  if (emptied !== null) set(emptied, false);
+  people.instanceMatrix.needsUpdate = true;
+};
+
+/* ---------- Stage ---------- */
+const solid = (g, m) => { const mesh = new THREE.Mesh(g, m); scene.add(mesh); return mesh; };
+const deck = matte('#2B2A31', { roughness: 0.4 }), black = matte('#1B1A20'), metal = '#5A5A64', H = STAGE.height;
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+solid(box(STAGE.back - STAGE.x, H, STAGE.half * 2, (STAGE.x + STAGE.back) / 2, H / 2, 0), deck);
+solid(box(STAGE.x - STAGE.tip, H, STAGE.thrust * 2, (STAGE.x + STAGE.tip) / 2, H / 2, 0), deck);
+// light strip along the stage edge, and the barrier in front of it
+const outline = (o) => [[STAGE.x - o, -STAGE.half - o / 2], [STAGE.x - o, -STAGE.thrust - o], [STAGE.tip - o, -STAGE.thrust - o], [STAGE.tip - o, STAGE.thrust + o], [STAGE.x - o, STAGE.thrust + o], [STAGE.x - o, STAGE.half + o / 2]];
+outline(0.03).forEach(([x, z], i, all) => { if (i) beams.push([v3(all[i - 1][0], H - 0.06, all[i - 1][1]), v3(x, H - 0.06, z), 0.07]); });
+beamMesh('#FFF3DC', scene).material = new THREE.MeshBasicMaterial({ color: '#FFF3DC' });
+outline(0.8).forEach(([x, z], i, all) => { if (!i) return; const a = v3(all[i - 1][0], 0, all[i - 1][1]), b = v3(x, 0, z), n = Math.max(1, Math.round(a.distanceTo(b) / 1.2)); [0.55, 1.05].forEach((y) => beams.push([a.clone().setY(y), b.clone().setY(y), 0.05])); for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); beams.push([q, q.clone().setY(1.05), 0.05]); } });
+beamMesh('#6B6D76', scene);
+// back wall: tall centre, a wide screen on each side
+solid(box(0.6, 16.5, 19, STAGE.back + 0.5, 8.25, 0), black);
+[-16.4, 16.4].forEach((z) => solid(box(0.6, 12.5, 13.8, STAGE.back + 0.4, 6.25, z), black));
+const truss = (a, b) => { const n = Math.round(a.distanceTo(b) / 1.1); [[0, 0], [0.7, 0], [0, 0.7], [0.7, 0.7]].forEach(([x, y]) => beams.push([a.clone().add(v3(x, y, 0)), b.clone().add(v3(x, y, 0)), 0.09])); for (let k = 0; k < n; k++) [0, 0.7].forEach((x) => beams.push([a.clone().lerp(b, k / n).add(v3(x, k % 2 ? 0.7 : 0, 0)), a.clone().lerp(b, (k + 1) / n).add(v3(x, k % 2 ? 0 : 0.7, 0)), 0.06])); };
+truss(v3(25.5, 16.4, -9.5), v3(25.5, 16.4, 9.5)); truss(v3(29.6, 16.4, -9.5), v3(29.6, 16.4, 9.5));
+[-1, 1].forEach((k) => { truss(v3(29.8, 12.4, k * 9.6), v3(29.8, 12.4, k * 23.3)); [-9.5, -3, 3, 9.5].forEach((z) => { if (Math.sign(z) === k) beams.push([v3(25.8, 16.7, z), v3(30.2, 16.7, z), 0.18], [v3(27.5, 17, z), v3(27.5, dome(28), z), 0.05]); }); });
+beamMesh(metal, scene);
+const lampMat = new THREE.MeshBasicMaterial({ color: '#8F8B84' }), lamps = [];
+for (let z = -8.5; z <= 8.5; z += 1.7) lamps.push(new THREE.SphereGeometry(0.2, 8, 6).translate(25.4, 16.1, z));
+[-1, 1].forEach((k) => { for (let z = 10.6; z < 23; z += 1.9) lamps.push(new THREE.SphereGeometry(0.2, 8, 6).translate(29.7, 12.1, k * z)); });
+solid(mergeGeometries(lamps), lampMat);
+[-10.6, 10.6].forEach((z) => { for (let k = 0; k < 7; k++) solid(box(0.8, 0.62, 1.3, 25.2 - k * k * 0.018, 15.2 - k * 0.66, z), black); }); // speaker arrays
+solid(box(1.6, 3.6, 1.6, 0, 19.5, 0), black); beams.push([v3(0, 21.3, 0), v3(0, dome(0), 0), 0.08]); beamMesh(metal, inside); // centre speaker
+const poster = document.createElement('canvas'); poster.width = 1024; poster.height = 540;
+const poster2d = poster.getContext('2d'), posterMap = new THREE.CanvasTexture(poster); posterMap.colorSpace = THREE.SRGBColorSpace;
+const drawPoster = () => { poster2d.fillStyle = '#1D1A26'; poster2d.fillRect(0, 0, 1024, 540); poster2d.fillStyle = '#F6EFE3'; poster2d.textAlign = 'center'; poster2d.font = "700 190px 'Noto Sans KR', sans-serif"; poster2d.fillText('성시경', 512, 300); poster2d.font = "500 48px 'Noto Sans KR', sans-serif"; poster2d.fillText('2026 연말 콘서트', 512, 410); posterMap.needsUpdate = true; };
+drawPoster();
+const screenMat = new THREE.MeshBasicMaterial({ map: posterMap, toneMapped: false });
+const screen = (w, h, y, z, m) => { const q = solid(new THREE.PlaneGeometry(w, h), m); q.position.set(STAGE.back + 0.05, y, z); q.rotation.y = -Math.PI / 2; };
+[-16.4, 16.4].forEach((z) => screen(12.4, 6.5, 7.6, z, screenMat)); screen(17, 10.5, 8.2, 0, new THREE.MeshBasicMaterial({ color: '#17151D' }));
+const singer = mergeGeometries([new THREE.CylinderGeometry(0.2, 0.17, 0.65, 12).translate(0, 1.17, 0), new THREE.SphereGeometry(0.125, 14, 12).translate(0, 1.66, 0), new THREE.CylinderGeometry(0.08, 0.065, 0.86, 10).translate(0, 0.43, 0.1), new THREE.CylinderGeometry(0.08, 0.065, 0.86, 10).translate(0, 0.43, -0.1)]);
+solid(singer, matte('#EFE9DF')).position.set(SINGER.x, H, SINGER.z);
+solid(new THREE.CylinderGeometry(0.02, 0.02, 1.45, 8).translate(SINGER.x - 0.4, H + 0.72, 0), black);
+// sound desk in front of section 8
+solid(box(6.2, 1.5, 6.4, -26.6, 0.75, 0), matte('#4A4953')); [-1.6, 1.6].forEach((z) => solid(box(0.9, 0.9, 2.6, -24.6, 1.95, z), black));
+
+/* ---------- Walkways (assumed: no official floor plan was available) ----------
+   Lines that meet at the same point are connected. Angles in degrees from the stage end. */
+const LOBBY = { r: 67, y: 0 }, HALL = { r: 62.2, y: 10.4 }, REAR = { r: 44.2, y: 4.6 }, PIT = { r: 22.6, y: 0.05 };
+const STAIRS = [[60, 76], [118, 134], [172, 188], [242, 226], [300, 284]]; // lobby to the 2nd-floor corridor
+const RAMPS = [90, 150, 180, 210, 270], PASSAGES = [125, 235]; // lobby to the 1st-floor stand, lobby to the floor seats
+const WALK_SPEED = 1.2; // m/s, as in the server spec
+const nodes = [], nodeAt = new Map(), lines = [];
+const addNode = (p) => nodes.push({ p, links: [] }) - 1;
+const node = (p) => { const k = p.toArray().map((n) => n.toFixed(2)).join(); if (!nodeAt.has(k)) nodeAt.set(k, addNode(p)); return nodeAt.get(k); };
+const connect = (a, b, line) => { const len = nodes[a].p.distanceTo(nodes[b].p); nodes[a].links.push({ to: b, len, line }); nodes[b].links.push({ to: a, len, line }); };
+const addLine = (kind, floor, pts, width = 0) => { const l = { kind, floor, width, ids: pts.map(node) }; l.ids.forEach((n, i) => { if (i) connect(l.ids[i - 1], n, l); }); lines.push(l); return l; };
+const polar = (w, deg) => at(w.r, w.y, deg * RAD);
+const arc = (w, from, to, extra) => { const set = [...extra]; for (let d = from; d <= to; d += 4) set.push(d); return [...new Set(set.map((d) => +d.toFixed(3)))].sort((a, b) => a - b).map((d) => polar(w, d)); };
+const joins = { 1: [], 2: [] };
+BLOCKS.filter((b) => !b.closed).forEach((b) => { // stairs on both sides of every section
+  const list = stands.filter((s) => s.first === b.first), aisle = (deg) => {
+    joins[b.floor].push(+deg.toFixed(3)); return addLine('aisle', b.floor, [at(b.r[0] - 0.5, b.y[0], +deg.toFixed(3) * RAD), at(b.r[1], b.y[1], +deg.toFixed(3) * RAD), polar(b.floor === 1 ? REAR : HALL, +deg.toFixed(3))]);
+  };
+  const cuts = [list[0].deg - list[0].half / RAD - 0.9, ...list.slice(1).map((s, i) => (s.deg + list[i].deg) / 2), list.at(-1).deg + list.at(-1).half / RAD + 0.9].map(aisle);
+  list.forEach((s, i) => { s.sides = [cuts[i], cuts[i + 1]]; });
+});
+addLine('lobby', 1, arc(LOBBY, 52, 308, [...STAIRS.map((q) => q[0]), ...RAMPS, ...PASSAGES]), 4.2);
+addLine('rear', 1, arc(REAR, 52, 308, [...joins[1], ...RAMPS]), 2.4);
+addLine('hall', 2, arc(HALL, 52, 308, [...joins[2], ...STAIRS.map((q) => q[1])]), 2.4);
+STAIRS.forEach(([a, b]) => addLine('stairs', 1, Array.from({ length: 6 }, (_, i) => polar({ r: LOBBY.r + (HALL.r - LOBBY.r) * i / 5, y: HALL.y * i / 5 }, a + (b - a) * i / 5)), 2.4));
+RAMPS.forEach((d) => addLine('ramp', 1, [polar(LOBBY, d), polar({ r: 58, y: 0 }, d), polar(REAR, d)], 2.6));
+PASSAGES.forEach((d) => addLine('passage', 0, [polar(LOBBY, d), polar(PIT, d)], 3.6));
+const flat = (x, z) => v3(x, PIT.y, z);
+addLine('pit', 0, arc(PIT, 65, 295, [...PASSAGES, 165, 195, 95, 265]), 1.5);
+[1, -1].forEach((k) => {
+  const ringAt = (d) => polar(PIT, k > 0 ? d : 360 - d);
+  addLine('pit', 0, [ringAt(165), flat(-2.15, k * 6.1), flat(-1.4, k * 6.1), flat(10.15, k * 6.1), flat(21, k * 6.1)], 1);
+  addLine('pit', 0, [flat(-1.4, k * 6.1), ringAt(95)], 1); addLine('pit', 0, [flat(10.15, k * 6.1), flat(10.15, k * 19.2), ringAt(65)], 1);
+});
+addLine('pit', 0, [flat(-2.15, 6.1), flat(-2.15, -6.1)], 1);
+const baseNodes = nodes.length;
+const nearest = (p, among) => { // closest point on the given lines
+  let best = null; const ab = v3(0, 0, 0), q = v3(0, 0, 0);
+  among.forEach((line) => { for (let i = 1; i < line.ids.length; i++) { const u = line.ids[i - 1], v = line.ids[i], a = nodes[u].p; ab.subVectors(nodes[v].p, a); q.copy(a).addScaledVector(ab, clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1)); const d = q.distanceTo(p); if (!best || d < best.d) best = { d, q: q.clone(), u, v, line }; } });
+  return best;
+};
+
+/* Position of a visitor: a seat { s, row, num } or a point on a walkway { line, p }. */
+const ROW = { kind: 'row' };
+const spotOf = (w) => w.s ? spotAt(w.s, w.row, w.num).p : w.p;
+const exitsOf = (w) => {
+  if (!w.s) return [nearest(w.p, [w.line])];
+  const line = w.s.grid[w.row - 1], pit = lines.filter((l) => l.kind === 'pit');
+  if (w.s.floor) return [nearest(line[0].p, [w.s.sides[1]]), nearest(line.at(-1).p, [w.s.sides[0]])];
+  return [line[0], line.at(-1)].map((e) => nearest(e.p, pit)).filter((e) => e.d < 1.6);
+};
+function findRoute(from, to) { // Dijkstra over the walkways, with both ends added temporarily
+  const start = addNode(spotOf(from)), goal = addNode(spotOf(to));
+  const hooks = [[start, from], [goal, to]].map(([n, w]) => exitsOf(w).map((e) => { const id = addNode(e.q); connect(id, e.u, e.line); connect(id, e.v, e.line); connect(n, id, w.s ? ROW : e.line); return { id, e }; }));
+  hooks[0].forEach((a) => hooks[1].forEach((b) => { if (a.e.line === b.e.line && a.e.u === b.e.u) connect(a.id, b.id, a.e.line); }));
+  if (from.s && from.s === to.s && from.row === to.row) connect(start, goal, ROW);
+  const dist = nodes.map(() => Infinity), back = [], done = []; dist[start] = 0;
+  for (;;) {
+    let n = -1; dist.forEach((d, i) => { if (!done[i] && d < Infinity && (n < 0 || d < dist[n])) n = i; });
+    if (n < 0 || n === goal) break; done[n] = true;
+    nodes[n].links.forEach((l) => { if (dist[n] + l.len < dist[l.to]) { dist[l.to] = dist[n] + l.len; back[l.to] = { n, l }; } });
+  }
+  const legs = []; for (let n = goal; n !== start && back[n]; n = back[n].n) legs.unshift({ a: nodes[back[n].n].p, b: nodes[n].p, len: back[n].l.len, line: back[n].l.line });
+  nodes.length = baseNodes; nodes.forEach((n) => { n.links = n.links.filter((l) => l.to < baseNodes); });
+  return { length: dist[goal], legs: legs.filter((l) => l.len > 0.01) };
+}
+
+/* Congestion: people per tile of walkway. Tiles are what a server would report on; no individual is ever drawn. */
+const tiles = [];
+lines.filter((l) => l.width).forEach((line) => {
+  const pts = line.ids.map((i) => nodes[i].p), total = pts.reduce((t, q, i) => i ? t + q.distanceTo(pts[i - 1]) : 0, 0), n = Math.max(1, Math.round(total / 5));
+  const along = (d) => { for (let i = 1; i < pts.length; i++) { const l = pts[i].distanceTo(pts[i - 1]); if (d <= l || i === pts.length - 1) return pts[i - 1].clone().lerp(pts[i], Math.min(1, d / l)); d -= l; } };
+  for (let i = 0; i < n; i++) { const a = along(total * i / n), b = along(total * (i + 1) / n); tiles.push({ id: tiles.length, line, a, b, mid: a.clone().lerp(b, 0.5), area: line.width * total / n, people: 0, level: 0 }); }
+});
+const LEVELS = [{ name: '여유', color: '#2FAF84' }, { name: '보통', color: '#F4B52E' }, { name: '혼잡', color: '#F0562B' }].map((l) => ({ ...l, rgb: new THREE.Color(l.color) }));
+const LIMITS = [0.3, 0.7]; // location-sharing visitors per square metre; to be tuned on site
+tiles.forEach((t) => { const side = v3(t.b.z - t.a.z, 0, t.a.x - t.b.x).normalize().multiplyScalar(t.line.width / 2), in0 = t.a.clone().lerp(t.b, 0.04), in1 = t.b.clone().lerp(t.a, 0.04); quad(in0.clone().add(side), in1.clone().add(side), in1.clone().sub(side), in0.clone().sub(side)); });
+const heatmap = surface(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthTest: false, toneMapped: false }));
+heatmap.renderOrder = 1; heatmap.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(tiles.length * 18), 3));
+const showPeople = (counts) => {
+  const c = heatmap.geometry.attributes.color;
+  tiles.forEach((t, i) => { t.people = counts[t.id] || 0; const d = t.people / t.area; t.level = d < LIMITS[0] ? 0 : d < LIMITS[1] ? 1 : 2; for (let k = 0; k < 6; k++) LEVELS[t.level].rgb.toArray(c.array, (i * 6 + k) * 3); });
+  c.needsUpdate = true;
+};
+// Sample data: busier near the stairs and entrances, drifting over time.
+const BUSY = { lobby: 0.12, rear: 0.14, hall: 0.12, stairs: 0.45, ramp: 0.3, passage: 0.5, pit: 0.12 };
+const samplePeople = (time) => tiles.map((t) => { const deg = (Math.atan2(t.mid.z, t.mid.x) / RAD + 360) % 360, near = Math.exp(-((gap(deg, 125) / 11) ** 2)) + 0.75 * Math.exp(-((gap(deg, 180) / 9) ** 2)) + 0.4 * Math.exp(-((gap(deg, 270) / 9) ** 2)); return Math.round(t.area * BUSY[t.line.kind] * (1 + 3.4 * near) * (1 + 0.3 * Math.sin(time / 9 + t.id * 1.7))); });
+
+/* Route line */
+const routeGroup = new THREE.Group(); scene.add(routeGroup);
+const routeMesh = (geometry, color, order) => { const m = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color, depthTest: false, toneMapped: false, transparent: true }), 400); m.renderOrder = order; m.frustumCulled = false; routeGroup.add(m); return m; };
+const routeParts = [['#FFFFFF', 2.9, 2], ['#8A4FE0', 1.7, 3]].map(([c, w, o]) => ({ w, bars: routeMesh(new THREE.BoxGeometry(1, 0.05, 1), c, o), dots: routeMesh(new THREE.SphereGeometry(0.5, 12, 8), c, o) }));
+const drawRoute = (legs) => routeParts.forEach(({ w, bars, dots }) => {
+  const o = new THREE.Object3D(); bars.count = dots.count = Math.min(400, legs.length);
+  legs.slice(0, 400).forEach(({ a, b, len }, i) => { o.position.copy(a).lerp(b, 0.5); o.scale.set(w, 1, len); o.lookAt(b); o.updateMatrix(); bars.setMatrixAt(i, o.matrix); o.position.copy(b); o.rotation.set(0, 0, 0); o.scale.setScalar(w); o.updateMatrix(); dots.setMatrixAt(i, o.matrix); });
+  bars.instanceMatrix.needsUpdate = dots.instanceMatrix.needsUpdate = true;
+});
+
+/* ---------- Lights ---------- */
+const sky = new THREE.HemisphereLight('#F2F3F7', '#C4BEC6', 2.6), key = new THREE.DirectionalLight('#FFF6E8', 1.5), fill = new THREE.DirectionalLight('#E6ECFF', 0.7);
+key.position.set(-30, 80, 30); fill.position.set(60, 50, -40); scene.add(sky, key, fill);
+const spotsOn = [[25, 16, -8], [25, 16, 8], [-8, 25, 0], [27, 16, 0]].map(([x, y, z], i) => { const l = new THREE.SpotLight(i < 2 ? '#FFD9A0' : '#FFF6EA', 0, 90, i === 3 ? 0.5 : 0.16, 0.6, 1.6); l.position.set(x, y, z); l.target.position.set(i === 3 ? 20 : SINGER.x, H + 1, 0); scene.add(l, l.target); return l; });
+const applyLights = () => {
+  const s = state.show && state.seated; sky.intensity = s ? 0.6 : 2.6; key.intensity = s ? 0.12 : 1.5; fill.intensity = s ? 0.1 : 0.7;
+  spotsOn.forEach((l) => { l.intensity = s ? 1100 : 0; }); lampMat.color.set(s ? '#FFF0D0' : '#8F8B84'); skylight.material.color.set(s ? '#17161D' : '#F2F6F3');
+};
+
+/* ---------- Section numbers and the seat marker (whole view) ---------- */
+const labels = new THREE.Group(); scene.add(labels);
+open.forEach((s) => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  s.write = (on) => { g.clearRect(0, 0, 128, 128); g.fillStyle = on ? '#D5392B' : 'rgba(20,19,26,.78)'; g.beginPath(); g.arc(64, 64, on ? 60 : 48, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `700 ${on ? 64 : 52}px 'Noto Sans KR', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.id, 64, 68); map.needsUpdate = true; };
+  const mid = s.floor ? at(rowAt(s, s.rows * (s.firstRow > 1 ? 0.8 : 0.55)).r, rowAt(s, s.rows * 0.55).y + 1.5, s.a) : s.grid.flat().reduce((t, q) => t.add(q.p), new THREE.Vector3()).divideScalar(s.grid.flat().length).setY(1.6);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, toneMapped: false })); sprite.position.copy(mid); sprite.scale.setScalar(6.4); sprite.renderOrder = 1; s.write(false); labels.add(sprite);
+});
+
+/* ---------- Camera ---------- */
+const controls = new OrbitControls(camera, canvas);
+Object.assign(controls, { screenSpacePanning: false, minDistance: 45, maxDistance: 420, maxPolarAngle: 1.45 }); controls.addEventListener('change', () => { const far = controls.target.length(); if (far > 60) controls.target.multiplyScalar(60 / far); draw(); });
+let wholeFrom = null, mix = 0, look = { yaw: 0, pitch: 0 }, seatFov = 62, moving = 0;
+const centre = new THREE.Vector3(0, 0, 0);
+const seatPose = () => {
+  const { p, yaw: faces } = spotAt(state.sec, state.row, state.num), inward = new THREE.Vector3(Math.sin(faces), 0, Math.cos(faces));
+  const eye = p.clone().addScaledVector(inward, EYE.forward); eye.y += state.stand ? EYE.stand : EYE.sit;
+  const d = new THREE.Vector3(SINGER.x + (state.sec.floor ? 5 : 0), state.sec.floor ? 4 : 2.6, 0).sub(eye), yaw = Math.atan2(d.z, d.x) + look.yaw, pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)) + look.pitch;
+  return { eye, target: eye.clone().add(new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)).multiplyScalar(40)) };
+};
+function pose() {
+  if (mix === 0) return; // OrbitControls has the camera
+  const e = mix * mix * (3 - 2 * mix), to = seatPose();
+  camera.position.lerpVectors(wholeFrom, to.eye, e); camera.fov = 40 + (seatFov - 40) * e; camera.updateProjectionMatrix(); camera.lookAt(controls.target.clone().lerp(to.target, e));
+}
+const mySeat = () => ({ s: state.sec, row: state.row, num: state.num });
+const pin = (id, p) => { const q = p.clone().project(camera), e = $(id); e.hidden = mix >= 0.3 || q.z > 1; e.style.transform = `translate(${((q.x + 1) / 2 * $('view').clientWidth).toFixed(1)}px, ${((1 - q.y) / 2 * $('view').clientHeight).toFixed(1)}px)`; };
+let queued = false;
+function draw() {
+  if (queued) return; queued = true;
+  requestAnimationFrame(() => {
+    queued = false; pose();
+    inside.visible = mix > 0.6; labels.visible = routeGroup.visible = mix < 0.3; heatmap.visible = state.heat && mix < 0.3; people.visible = state.crowd && mix > 0.6;
+    renderer.toneMappingExposure = state.show && state.seated ? 1.15 : 0.85; renderer.render(scene, camera);
+    pin('pinHere', spotOf(here)); pin('pinSeat', spotOf(state.sec && mySeat()));
+  });
+}
+function go(seated) {
+  if (seated === state.seated && !moving) return;
+  state.seated = seated; look = { yaw: 0, pitch: 0 }; seatFov = 62; if (mix === 0) wholeFrom = camera.position.clone();
+  controls.enabled = false; cancelAnimationFrame(moving);
+  const from = mix, to = seated ? 1 : 0, t0 = performance.now(), time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1100;
+  const finish = () => { moving = 0; mix = to; if (!seated) { camera.position.copy(wholeFrom); camera.fov = 40; camera.updateProjectionMatrix(); controls.enabled = true; controls.update(); } paintSection(); draw(); };
+  const tick = (now) => { const t = clamp((now - t0) / time, 0, 1); mix = clamp(from + (to - from) * t, 0.0001, 1); draw(); if (t < 1) moving = requestAnimationFrame(tick); else finish(); };
+  moving = requestAnimationFrame(tick); applyLights(); render();
+}
+let sized = false;
+new ResizeObserver(() => {
+  const w = $('view').clientWidth, h = $('view').clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (!sized) { sized = true; const d = clamp(78 / (Math.tan(20 * RAD) * Math.min(0.95, camera.aspect)), 150, 400); camera.position.set(-d * Math.cos(0.95), d * Math.sin(0.95), 0); controls.target.copy(centre); controls.update(); }
+  draw();
+}).observe($('view'));
+
+/* ---------- Input ---------- */
+let drag = null; const pointers = new Set();
+canvas.addEventListener('pointerdown', (e) => { pointers.add(e.pointerId); drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.far += Math.abs(dx) + Math.abs(dy);
+  if (mix === 1 && pointers.size === 1) { const k = camera.fov / 62 * 0.0042; look.yaw = clamp(look.yaw - dx * k, -2, 2); look.pitch = clamp(look.pitch + dy * k, -0.6, 1); draw(); }
+});
+const lift = (e) => {
+  const d = drag, single = pointers.size === 1; pointers.delete(e.pointerId); drag = null;
+  if (e.type !== 'pointerup' || !single || !d || d.far > 6 || mix !== 0) return;
+  const b = canvas.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), camera);
+  if (placing) { placeHere(e.clientX - b.left, e.clientY - b.top, ray); return; }
+  const hit = ray.intersectObjects(labels.children)[0], chair = hit ? null : ray.intersectObject(chairs)[0], s = hit ? open[labels.children.indexOf(hit.object)] : chair && spots[chair.instanceId].s;
+  if (s && !s.closed) { state.sec = s; if (chair) { state.row = spots[chair.instanceId].row; state.num = spots[chair.instanceId].num; } change(); }
+};
+canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('wheel', (e) => { if (mix === 1) { e.preventDefault(); zoom(e.deltaY < 0 ? 0.93 : 1.07); } }, { passive: false });
+function zoom(f) {
+  if (mix === 1) { seatFov = clamp(seatFov * f, 12, 75); draw(); }
+  else if (mix === 0) { const off = camera.position.clone().sub(controls.target), len = clamp(off.length() * f, controls.minDistance, controls.maxDistance); if (f < 1) { const middle = spotOf(here).clone().lerp(spotOf(mySeat()), 0.5).setY(0); controls.target.lerp(middle, 0.35); } else controls.target.multiplyScalar(0.7); camera.position.copy(controls.target).add(off.setLength(len)); controls.update(); draw(); }
+}
+$('in').onclick = () => zoom(0.82); $('out').onclick = () => zoom(1.22);
+$('whole').onclick = () => go(false); $('mine').onclick = () => { setPlacing(false); go(true); };
+$('move').onclick = () => setPlacing(!placing); $('heat').onclick = () => { state.heat = !state.heat; render(); draw(); };
+['stand', 'crowd', 'show'].forEach((k) => { $(k).onclick = () => { state[k] = !state[k]; applyLights(); render(); draw(); }; });
+document.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => {
+  const [k, d] = b.dataset.step.split(','); if (k === 'sec') { state.sec = open[(open.indexOf(state.sec) + +d + open.length) % open.length]; look = { yaw: 0, pitch: 0 }; } else state[k] += +d; change(); }; });
+
+/* ---------- Screen updates ---------- */
+let painted = null;
+const PLAIN = new THREE.Color('#7E818D'), MINE = new THREE.Color('#FFFFFF');
+function paintSection() { // the map uses quiet greys with my section in white; from a seat the chairs keep their real colours
+  const next = state.seated ? 'real' : state.sec; if (painted === next) return;
+  if (painted && painted !== 'real') painted.write(false);
+  if (next === 'real') sections.forEach((s) => paint(s));
+  else { if (!painted || painted === 'real') sections.forEach((s) => paint(s, PLAIN)); else paint(painted, PLAIN); paint(next, MINE); next.write(true); }
+  painted = next;
+}
+
+/* ---------- Where I am, and the way to my seat ---------- */
+const nameOf = (s) => s.floor ? `${s.floor}층 ${s.id}구역` : `플로어 ${s.id}구역`;
+const PLACE = { lobby: '1층 로비', rear: '1층 객석 뒤 통로', hall: '2층 복도', stairs: '2층으로 가는 계단', ramp: '1층 객석 입구', passage: '플로어 입구', pit: '플로어 통로', aisle: '객석 계단' };
+const nearSection = (w) => w.s || open.filter((s) => s.floor === (w.line.floor || 1)).sort((a, b) => { const d = (Math.atan2(w.p.z, w.p.x) / RAD + 360) % 360; return gap(a.deg, d) - gap(b.deg, d); })[0];
+const hereName = (w) => w.s ? `${nameOf(w.s)} 근처` : `${PLACE[w.line.kind]} · ${nearSection(w).id}구역 근처`;
+const inSection = (id) => { const s = open.find((q) => String(q.id) === String(id).toUpperCase()); if (!s) return null; const row = Math.max(s.firstRow, Math.ceil(s.rows / 2)); return { s, row, num: Math.ceil(seatsIn(s, row) / 2) }; };
+const onWalkway = (p, among) => { const e = nearest(p, among); return { line: e.line, p: e.q }; };
+let here = inSection(new URLSearchParams(location.search).get('here') || '') || onWalkway(polar(LOBBY, 146), lines.filter((l) => l.kind === 'lobby'));
+let route = null, placing = false, live = false;
+const setPlacing = (on) => { placing = on; $('hint').hidden = !on; $('move').setAttribute('aria-pressed', on); };
+const setHere = (w) => { here = w; setPlacing(false); reroute(); };
+function placeHere(x, y, ray) { // a tap near a walkway wins; otherwise the seat that was tapped
+  const w = $('view').clientWidth, h = $('view').clientHeight, close = tiles.map((t) => { const q = t.mid.clone().project(camera); return { t, d: Math.hypot((q.x + 1) / 2 * w - x, (1 - q.y) / 2 * h - y) }; }).sort((a, b) => a.d - b.d)[0];
+  const chair = close.d > 12 && ray.intersectObject(chairs)[0], spot = chair && spots[chair.instanceId];
+  if (spot && !spot.s.closed && spot.row >= spot.s.firstRow) setHere({ s: spot.s, row: spot.row, num: spot.num });
+  else if (close.d < 40) setHere(onWalkway(close.t.mid, [close.t.line]));
+}
+const stepText = ({ line, a, b }, i, all) => {
+  const out = Math.hypot(b.x, b.z) > Math.hypot(a.x, a.z), up = b.y > a.y, last = i >= all.length - 2;
+  return { lobby: '1층 로비를 따라 이동', rear: '1층 객석 뒤 통로를 따라 이동', hall: '2층 복도를 따라 이동', pit: '플로어 통로를 따라 이동',
+    stairs: up ? '계단으로 2층 올라가기' : '계단으로 1층 내려가기', ramp: out ? '로비로 나가기' : '1층 객석 입구로 들어가기', passage: out ? '로비로 나가기' : '플로어 입구로 들어가기',
+    aisle: last ? `${state.sec.id}구역 계단으로 ${state.row}열까지 ${up ? '올라가기' : '내려가기'}` : `객석 계단 ${up ? '올라가기' : '내려가기'}`,
+    row: i === all.length - 1 ? `${state.row}열 ${state.num}번 좌석 도착` : '좌석에서 통로로 나가기' }[line.kind];
+};
+function reroute() {
+  route = findRoute(here, mySeat()); drawRoute(route.legs);
+  const steps = []; route.legs.forEach((l) => { const t = steps.at(-1); if (t && t.line.kind === l.line.kind) { t.b = l.b; t.len += l.len; } else steps.push({ ...l }); });
+  const metres = Math.round(route.length);
+  $('walk').textContent = `${metres} m`; $('time').textContent = metres ? `걸어서 약 ${Math.ceil(route.length / WALK_SPEED / 60)}분` : '지금 내 자리에 있어요';
+  $('from').textContent = hereName(here); $('to').textContent = `${nameOf(state.sec)} ${state.row}열 ${state.num}번`;
+  $('steps').replaceChildren(...steps.map((t, i) => { const li = document.createElement('li'); [stepText(t, i, steps), `${Math.max(1, Math.round(t.len))} m`].forEach((x) => { const e = document.createElement('span'); e.textContent = x; li.append(e); }); return li; }));
+  $('steps').hidden = !steps.length; showBusy(); draw();
+  if (parent !== window) parent.postMessage({ type: 'seat-map', here: nearSection(here).id, hereName: hereName(here), seat: state.sec.id, seatName: $('to').textContent }, '*');
+}
+function showBusy() {
+  const by = [0, 0, 0]; route.legs.forEach((l) => { if (!l.line.width) return; const m = l.a.clone().lerp(l.b, 0.5), t = tiles.filter((q) => q.line === l.line).sort((a, b) => a.mid.distanceTo(m) - b.mid.distanceTo(m))[0]; by[t.level] += l.len; });
+  $('busy').textContent = by[2] >= 1 ? `가는 길에 혼잡한 구간 약 ${Math.round(by[2])} m` : by[1] >= 1 ? '가는 길이 보통이에요' : '가는 길이 여유로워요';
+  $('source').textContent = `위치를 켠 관람객 ${tiles.reduce((n, t) => n + t.people, 0).toLocaleString()}명 기준${live ? '' : ' · 혼잡도와 현재 위치는 예시 데이터예요'}`;
+}
+/* Connect the real app or server here:
+   seatMap.setPosition({ floor: 1, x, z })   metres from the hall centre, +x toward the stage; floor 0 = floor seats
+   seatMap.setCongestion({ tileId: people }) counts per tile only, never individual positions
+   seatMap.tiles()                           the tile list, to match with the server's areas */
+window.seatMap = {
+  setPosition: ({ floor, x, z }) => { const among = lines.filter((l) => l.width && l.floor === floor); if (among.length) setHere(among.map((l) => { const y = nodes[l.ids[0]].p.y; return { e: nearest(v3(x, y, z), [l]) }; }).sort((a, b) => a.e.d - b.e.d).map(({ e }) => ({ line: e.line, p: e.q }))[0]); },
+  setCongestion: (counts) => { live = true; showPeople(counts); showBusy(); draw(); },
+  tiles: () => tiles.map((t) => ({ id: t.id, place: t.line.kind, floor: t.line.floor, x: +t.mid.x.toFixed(1), z: +t.mid.z.toFixed(1), area: +t.area.toFixed(1) }))
+};
+addEventListener('message', (e) => { if (e.source === parent && parent !== window && e.data && e.data.type === 'set-here') { const w = inSection(e.data.section); if (w) setHere(w); } });
+showPeople(samplePeople(0));
+setInterval(() => { if (live || document.hidden || state.seated) return; showPeople(samplePeople(performance.now() / 1000)); showBusy(); draw(); }, 10000);
+
+function render() {
+  const { sec, row, num } = state, { p } = spotAt(sec, row, num);
+  $('place').textContent = sec.floor ? `${sec.floor}층 ${sec.id}구역` : `플로어 ${sec.id}구역`; $('far').textContent = `${Math.max(1, Math.round(toStage(p)))} m`;
+  $('sec').textContent = sec.id; $('row').textContent = row; $('num').textContent = num;
+  $('whole').setAttribute('aria-pressed', !state.seated); $('mine').setAttribute('aria-pressed', state.seated); ['stand', 'crowd', 'show', 'heat'].forEach((k) => $(k).setAttribute('aria-pressed', state[k]));
+  $('route').hidden = state.seated; $('toggles').hidden = !state.seated; $('legend').hidden = state.seated || !state.heat;
+  const off = (k, d, v) => { document.querySelector(`[data-step="${k},${d}"]`).disabled = v; }; off('row', -1, row === sec.firstRow); off('row', 1, row === sec.rows); off('num', -1, num === 1); off('num', 1, num === seatsIn(sec, row));
+}
+function change() { fit(); clearOwnSeat(); if (!moving) paintSection(); render(); reroute(); }
+
+applyLights(); change(); window.sceneReady = true; window.seatCounts = Object.fromEntries(floors.map((s) => [s.id, s.grid.flat().length])); $('message').hidden = true; $('message').style.display = 'none';
+document.fonts.ready.then(() => { drawPoster(); open.forEach((s) => s.write(s === painted)); draw(); });
+</script>
+</body>
+</html>
